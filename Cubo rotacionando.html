@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Exercício 1 - Operadores Afins</title>
+    <style>
+        body { margin: 0; padding: 20px; background: #1a1a1a; color: white; font-family: Arial, sans-serif; }
+        .controls { margin-bottom: 20px; }
+        button { margin: 5px; padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #45a049; }
+        canvas { border: 1px solid #444; }
+    </style>
+</head>
+<body>
+    <h1>Exercício 1 - Operadores Afins Notórios</h1>
+    
+    <div class="controls">
+        <button onclick="resetCube()">Reset Cubo</button>
+        <button onclick="applyRotationS()">Rotação em torno de S</button>
+        <button onclick="applyReflectionC()">Reflexão no Plano C</button>
+        <button onclick="applyHelicalRotationD()">Rotação Helicoidal em D</button>
+    </div>
+    
+    <canvas id="canvas" width="800" height="600"></canvas>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer, cube, edges;
+        let originalGeometry;
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, 800/600, 0.1, 1000);
+            
+            const canvas = document.getElementById('canvas');
+            renderer = new THREE.WebGLRenderer({canvas: canvas});
+            renderer.setSize(800, 600);
+            renderer.setClearColor(0x222222);
+
+            // Criar cubo unitário
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            originalGeometry = geometry.clone();
+            
+            const material = new THREE.MeshBasicMaterial({
+                color: 0x00ff00,
+                transparent: true,
+                opacity: 0.7
+            });
+            
+            cube = new THREE.Mesh(geometry, material);
+            scene.add(cube);
+
+            // Adicionar bordas
+            const edgesGeometry = new THREE.EdgesGeometry(geometry);
+            const edgesMaterial = new THREE.LineBasicMaterial({color: 0xffffff});
+            edges = new THREE.LineSegments(edgesGeometry, edgesMaterial);
+            scene.add(edges);
+
+            // Adicionar eixos de referência
+            const axesHelper = new THREE.AxesHelper(3);
+            scene.add(axesHelper);
+
+            // Adicionar luzes
+            const ambientLight = new THREE.AmbientLight(0x404040);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set(5, 5, 5);
+            scene.add(directionalLight);
+
+            camera.position.set(5, 5, 5);
+            camera.lookAt(0, 0, 0);
+
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+
+        function resetCube() {
+            cube.geometry = originalGeometry.clone();
+            cube.position.set(0, 0, 0);
+            cube.rotation.set(0, 0, 0);
+            
+            scene.remove(edges);
+            const edgesGeometry = new THREE.EdgesGeometry(cube.geometry);
+            const edgesMaterial = new THREE.LineBasicMaterial({color: 0xffffff});
+            edges = new THREE.LineSegments(edgesGeometry, edgesMaterial);
+            scene.add(edges);
+        }
+
+        function applyRotationS() {
+            // Rotação em torno de s = {(x,y,z) | x = 2, y = 1}
+            // Eixo paralelo ao z, passando por (2,1,0)
+            const angle = Math.PI / 6; // 30 graus
+            
+            // Matriz de transformação: T(2,1,0) * Rz(θ) * T(-2,-1,0)
+            const matrix = new THREE.Matrix4();
+            
+            // Translação para origem
+            matrix.makeTranslation(-2, -1, 0);
+            
+            // Rotação em Z
+            const rotMatrix = new THREE.Matrix4();
+            rotMatrix.makeRotationZ(angle);
+            matrix.premultiply(rotMatrix);
+            
+            // Translação de volta
+            const transMatrix = new THREE.Matrix4();
+            transMatrix.makeTranslation(2, 1, 0);
+            matrix.premultiply(transMatrix);
+            
+            applyTransformation(matrix);
+        }
+
+        function applyReflectionC() {
+            // Reflexão no plano C
+            // Normal do plano: (1, 2, 3) normalizada
+            const normal = new THREE.Vector3(1, 2, 3).normalize();
+            
+            // Matriz de reflexão: I - 2nn^T
+            const matrix = new THREE.Matrix4();
+            matrix.set(
+                1 - 2 * normal.x * normal.x, -2 * normal.x * normal.y, -2 * normal.x * normal.z, 0,
+                -2 * normal.y * normal.x, 1 - 2 * normal.y * normal.y, -2 * normal.y * normal.z, 0,
+                -2 * normal.z * normal.x, -2 * normal.z * normal.y, 1 - 2 * normal.z * normal.z, 0,
+                0, 0, 0, 1
+            );
+            
+            applyTransformation(matrix);
+        }
+
+        function applyHelicalRotationD() {
+            // Rotação helicoidal em torno de D = (-t, 1-t, t)
+            // Direção: (-1, -1, 1), fator de translação: 2/π
+            const angle = Math.PI / 6; // 30 graus
+            const translationFactor = 2 * angle / Math.PI;
+            
+            // Eixo normalizado
+            const axis = new THREE.Vector3(-1, -1, 1).normalize();
+            
+            // Rotação em torno do eixo
+            const rotMatrix = new THREE.Matrix4();
+            rotMatrix.makeRotationAxis(axis, angle);
+            
+            // Translação ao longo do eixo
+            const translation = axis.clone().multiplyScalar(translationFactor);
+            const transMatrix = new THREE.Matrix4();
+            transMatrix.makeTranslation(translation.x, translation.y, translation.z);
+            
+            // Combinar transformações
+            const matrix = new THREE.Matrix4();
+            matrix.multiplyMatrices(transMatrix, rotMatrix);
+            
+            applyTransformation(matrix);
+        }
+
+        function applyTransformation(matrix) {
+            // Aplicar transformação aos vértices
+            const vertices = cube.geometry.attributes.position.array;
+            
+            for (let i = 0; i < vertices.length; i += 3) {
+                const vertex = new THREE.Vector3(vertices[i], vertices[i + 1], vertices[i + 2]);
+                vertex.applyMatrix4(matrix);
+                vertices[i] = vertex.x;
+                vertices[i + 1] = vertex.y;
+                vertices[i + 2] = vertex.z;
+            }
+            
+            cube.geometry.attributes.position.needsUpdate = true;
+            cube.geometry.computeBoundingSphere();
+            
+            // Atualizar bordas
+            scene.remove(edges);
+            const edgesGeometry = new THREE.EdgesGeometry(cube.geometry);
+            const edgesMaterial = new THREE.LineBasicMaterial({color: 0xffffff});
+            edges = new THREE.LineSegments(edgesGeometry, edgesMaterial);
+            scene.add(edges);
+        }
+
+        init();
+    </script>
+</body>
+</html>
